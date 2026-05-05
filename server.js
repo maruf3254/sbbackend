@@ -78,13 +78,13 @@
 // });
 
 
+
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import morgan from "morgan";
 import helmet from "helmet";
 
-import logger from "../config/logger.js";
 import { connectDB } from "../config/db.js";
 
 import expenseRoutes from "../routes/expenseRoutes.js";
@@ -106,7 +106,7 @@ const allowedOrigins = [
   process.env.FRONTEND_CUSTOM_ORIGIN,
 ].filter(Boolean);
 
-// ✅ Connect DB (safe for serverless)
+// ✅ DB connection (serverless safe)
 let isConnected = false;
 const connectDatabase = async () => {
   if (!isConnected) {
@@ -128,17 +128,18 @@ app.use(
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
 
-// Logging
-app.use(
-  morgan("combined", {
-    stream: { write: (message) => logger.info(message.trim()) },
-  })
-);
+// ✅ Simple logging (no logger)
+app.use(morgan("dev"));
 
-// ✅ Run DB connection before every request
+// ✅ Ensure DB connection before handling request
 app.use(async (req, res, next) => {
-  await connectDatabase();
-  next();
+  try {
+    await connectDatabase();
+    next();
+  } catch (err) {
+    console.error("DB Connection Error:", err.message);
+    res.status(500).json({ error: "Database connection failed" });
+  }
 });
 
 // Routes
@@ -150,22 +151,19 @@ app.use("/api/savings", savingsRoutes);
 app.use("/api/savings-goal", savingsGoalRoutes);
 app.use("/api/users", userRoutes);
 
-// Test route (IMPORTANT for checking)
+// ✅ Test route
 app.get("/", (req, res) => {
   res.send("API is running 🚀");
 });
 
 // Error handler
 app.use((err, req, res, _next) => {
-  const statusCode = err.status || 500;
-  logger.error(
-    `${req.method} ${req.originalUrl} ${statusCode} - ${err.message}`
-  );
+  console.error(err.message);
 
-  res.status(statusCode).json({
+  res.status(err.status || 500).json({
     error: err.message || "Internal Server Error",
   });
 });
 
-// ✅ EXPORT (IMPORTANT for Vercel)
+// ✅ IMPORTANT for Vercel
 export default app;
